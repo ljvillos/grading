@@ -173,6 +173,7 @@ def grade_calculator():
 
     if request.method == "POST":
 
+        #attendance calculation
         def calculate_attendance(absences):
             if absences == 1:
                 return 90
@@ -180,60 +181,70 @@ def grade_calculator():
                 return 80
             elif absences == 3:
                 return 70
-            elif absences >= 4:
-                return "FAILED"
             else:
                 return 100
 
+        #grade calculation per term
         def compute_term(exam, quiz, req, rec, attendance):
-            if attendance == "FAILED":
-                return "FAILED"
             class_standing = (quiz * 0.4) + (req * 0.3) + (rec * 0.3)
             term_grade = (exam * 0.6) + (attendance * 0.1) + (class_standing * 0.3)
             return "FAILED" if term_grade < 75 else round(term_grade, 2)
 
-        # Attendance & Grades
-        prelim_attendance = calculate_attendance(int(request.form["prelim_abs"]))
-        prelim = compute_term(
-            float(request.form["prelim_exam"]),
-            float(request.form["prelim_quiz"]),
-            float(request.form["prelim_req"]),
-            float(request.form["prelim_rec"]),
-            prelim_attendance
-        )
+        #total absences
+        prelim_abs = int(request.form["prelim_abs"])
+        midterm_abs = int(request.form["midterm_abs"])
+        final_abs = int(request.form["final_abs"])
 
-        midterm_attendance = calculate_attendance(int(request.form["midterm_abs"]))
-        midterm = compute_term(
-            float(request.form["midterm_exam"]),
-            float(request.form["midterm_quiz"]),
-            float(request.form["midterm_req"]),
-            float(request.form["midterm_rec"]),
-            midterm_attendance
-        )
+        total_absences = prelim_abs + midterm_abs + final_abs
 
-        final_attendance = calculate_attendance(int(request.form["final_abs"]))
-        final = compute_term(
-            float(request.form["final_exam"]),
-            float(request.form["final_quiz"]),
-            float(request.form["final_req"]),
-            float(request.form["final_rec"]),
-            final_attendance
-        )
-
-        # Overall grade
-        if "FAILED" in (prelim, midterm, final):
+        if total_absences >= 4:
+            prelim = midterm = final = "FAILED"
             overall = "FAILED"
-            status = "FAILED"
+            status = "FAILED due to absences."
         else:
-            overall = round((0.2 * prelim) + (0.3 * midterm) + (0.5 * final), 2)
-            status = "PASSED" if overall >= 75 else "FAILED"
+            #attendance calculation per term if not failed
+            prelim_attendance = calculate_attendance(prelim_abs)
+            midterm_attendance = calculate_attendance(midterm_abs)
+            final_attendance = calculate_attendance(final_abs)
 
-        # Required midterm and final grade calculations
+            #term grades
+            prelim = compute_term(
+                float(request.form["prelim_exam"]),
+                float(request.form["prelim_quiz"]),
+                float(request.form["prelim_req"]),
+                float(request.form["prelim_rec"]),
+                prelim_attendance
+            )
+
+            midterm = compute_term(
+                float(request.form["midterm_exam"]),
+                float(request.form["midterm_quiz"]),
+                float(request.form["midterm_req"]),
+                float(request.form["midterm_rec"]),
+                midterm_attendance
+            )
+
+            final = compute_term(
+                float(request.form["final_exam"]),
+                float(request.form["final_quiz"]),
+                float(request.form["final_req"]),
+                float(request.form["final_rec"]),
+                final_attendance
+            )
+
+            #check if any term failed
+            if "FAILED" in (prelim, midterm, final):
+                overall = "FAILED"
+                status = "FAILED"
+            else:
+                overall = round((0.2 * prelim) + (0.3 * midterm) + (0.5 * final), 2)
+                status = "PASSED" if overall >= 75 else "FAILED"
+
+        #calculation for required grades
         def required_grades(prelim, midterm, final, target):
             if "FAILED" in (prelim, midterm, final):
-                return {"midterm": "-", "final": "-", "midterm_status": "Not Possible", "final_status": "Not Possible"}
+                return {"midterm": "-", "final": "-", "midterm_status": "Not Possible", "final_status": " ible"}
 
-            # Required midterm (using prelim + final)
             req_midterm = (target - (0.2 * prelim + 0.5 * final)) / 0.3
             if req_midterm < 0:
                 req_midterm = 0
@@ -243,7 +254,6 @@ def grade_calculator():
                 req_midterm = round(req_midterm, 2)
             midterm_status = "Achieved" if isinstance(req_midterm, (int, float)) and midterm >= req_midterm else "Not Achieved"
 
-            # Required final (using prelim + midterm)
             req_final = (target - (0.2 * prelim + 0.3 * midterm)) / 0.5
             if req_final < 0:
                 req_final = 0
@@ -253,7 +263,12 @@ def grade_calculator():
                 req_final = round(req_final, 2)
             final_status = "Achieved" if isinstance(req_final, (int, float)) and final >= req_final else "Not Achieved"
 
-            return {"midterm": req_midterm, "final": req_final, "midterm_status": midterm_status, "final_status": final_status}
+            return {
+                "midterm": req_midterm,
+                "final": req_final,
+                "midterm_status": midterm_status,
+                "final_status": final_status
+            }
 
         required = {
             "Pass (75)": required_grades(prelim, midterm, final, 75),
@@ -270,6 +285,7 @@ def grade_calculator():
         }
 
     return render_template_string(html_template, results=results)
+
 
 
 if __name__ == "__main__":
